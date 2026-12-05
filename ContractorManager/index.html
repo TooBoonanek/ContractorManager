@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#142b45">
+  <title>Contractor Manager</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" onerror="var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';document.head.appendChild(s)"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark">CM</div>
+    <div>
+      <h1>Contractor Manager</h1>
+      <p>ระบบสรุปเวลาทำงานผู้รับเหมา</p>
+    </div>
+    <div class="clock" role="timer" aria-label="วันและเวลาปัจจุบัน (เวลาไทย)"><b id="clockTime">--:--:--</b><span id="clockDate"></span></div>
+  </header>
+
+  <main class="container">
+    <section class="panel intro">
+      <div>
+        <span class="eyebrow">ATTENDANCE REPORT</span>
+        <h2>นำเข้าไฟล์ แล้วสรุปผลได้ทันที</h2>
+        <p>อ่านไฟล์ Excel จากเครื่องของคุณโดยตรง ไม่ส่งไฟล์ไปยังเซิร์ฟเวอร์</p>
+      </div>
+      <div class="upload-area">
+        <label for="excelFile" class="upload-button">＋ เลือกไฟล์ Excel</label>
+        <input id="excelFile" type="file" accept=".xlsx,.xls,.csv">
+        <span id="fileName" class="muted">รองรับ .xlsx, .xls และ .csv</span>
+        <button id="processBtn" class="primary" disabled>ประมวลผลใหม่</button>
+        <div id="uploadMessage" class="message" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section id="reportSection" hidden>
+      <div class="section-heading">
+        <div><span class="eyebrow">OVERVIEW</span><h2>ภาพรวมรายงาน</h2></div>
+        <div class="actions"><button id="foldAll" class="secondary" type="button">ยุบทั้งหมด</button><button id="copyBtn" class="secondary" disabled>คัดลอกสรุป</button><button id="exportBtn" class="secondary" disabled>ส่งออก Excel</button></div>
+      </div>
+      <div class="stats-grid">
+        <article class="stat-card"><span>จำนวนคน</span><strong id="totalPeople">0</strong><small>นับจากรหัสประจำตัว</small></article>
+        <article class="stat-card"><span>ชุดผู้รับเหมา</span><strong id="totalGroups">0</strong><small>ตามคอลัมน์แผนก</small></article>
+        <article class="stat-card"><span>ชั่วโมงปกติ</span><strong id="totalRegular">0.00</strong><small>ชั่วโมงรวม</small></article>
+        <article class="stat-card"><span>ชั่วโมง OT</span><strong id="totalOT">0.00</strong><small>ชั่วโมงรวม</small></article>
+      </div>
+
+      <div class="panel nat-panel"><div class="section-heading compact"><div><h2>สรุปตามสัญชาติ</h2><p class="muted">แตะที่สัญชาติเพื่อดูรายชื่อ</p></div></div><div id="natStats" class="nat-stats"></div></div>
+
+      <div class="panel">
+        <div class="section-heading compact"><div><h2>สรุปแยกตามชุด</h2><p class="muted">จำนวนคน สัญชาติ คำนำหน้า และชั่วโมง</p></div></div>
+        <div id="groupSummary" class="table-wrap"></div>
+      </div>
+
+      <div class="panel">
+        <div class="section-heading compact"><div><h2>OT ส่วนใหญ่ของแต่ละชุด</h2><p class="muted">นับจำนวนคนตามชั่วโมง OT (เวลาเลิกงานหลัง 17:00) แล้วแสดงช่วงที่มีคนมากที่สุด</p></div>
+          <select id="otRound" aria-label="วิธีปัดชั่วโมง OT"><option value="floor">ปัดลงเป็นชม.เต็ม</option><option value="round">ปัดใกล้เคียง</option><option value="ceil">ปัดขึ้น</option></select></div>
+        <div id="otMode" class="table-wrap"></div>
+      </div>
+
+      <div class="panel">
+        <div class="section-heading compact">
+          <div><h2>กำหนดสัญชาติ</h2><p class="muted">แตะปุ่มสัญชาติของแต่ละคน โปรแกรมจะจดจำตามรหัสประจำตัวในเครื่องนี้ · ปุ่มเส้นประ = แนะนำจากคอลัมน์ตำแหน่ง (แตะเพื่อยืนยัน)</p></div>
+        </div>
+        <div class="filters">
+          <input id="personSearch" type="search" placeholder="ค้นหาชื่อหรือรหัส...">
+          <select id="groupFilter"><option value="">ทุกชุด</option></select>
+          <select id="nationalityFilter"></select>
+          <label class="check"><input id="engOnly" type="checkbox"> ชื่ออักษรอังกฤษ</label>
+        </div>
+        <div class="bulk"><span>ตั้งให้ทุกคนที่แสดงอยู่:</span><button type="button" data-bulk="ไทย" class="th">ไทย</button><button type="button" data-bulk="ลาว" class="la">ลาว</button><button type="button" data-bulk="พม่า" class="mm">พม่า</button><button type="button" data-bulk="">ล้าง</button><button type="button" id="applyHints" class="secondary">ยืนยันตามตำแหน่ง</button><button type="button" id="backupBtn">สำรองสัญชาติ</button><label for="restoreFile" class="btn">นำเข้าสัญชาติ</label><input id="restoreFile" type="file" accept=".json,application/json"></div>
+        <p id="listCount" class="hint"></p>
+        <div id="nationalityList" class="person-list"></div>
+        <p class="hint">หมายเหตุ: สัญชาติจะไม่ถูกคาดเดาจากชื่อ คุณต้องเลือกเองเพื่อป้องกันการจัดประเภทผิด</p>
+      </div>
+
+      <div class="panel">
+        <div class="section-heading compact"><div><h2>รายละเอียดเวลาเข้า–ออก</h2><p class="muted">เข้าแรกและออกสุดท้ายของแต่ละคนในแต่ละวัน</p></div></div>
+        <div class="filters">
+          <input id="detailSearch" type="search" placeholder="ค้นหาชื่อหรือรหัส...">
+          <select id="detailGroupFilter"><option value="">ทุกชุด</option></select>
+          <select id="detailNatFilter"><option value="">ทุกสัญชาติ</option></select>
+          <select id="statusFilter"><option value="">ทุกสถานะ</option><option value="ครบ">ข้อมูลครบ</option><option value="ไม่ครบ">ข้อมูลไม่ครบ</option></select>
+        </div>
+        <p id="detailCount" class="hint"></p>
+        <div id="detailTable" class="table-wrap"></div>
+      </div>
+    </section>
+
+    <section class="panel rules">
+      <h2>หลักเกณฑ์การคำนวณ</h2>
+      <div class="rule-grid">
+        <div><b>08:00–12:00</b><span>ทำงานปกติ 4 ชม.</span></div>
+        <div><b>12:00–13:00</b><span>พัก ไม่นับชั่วโมง</span></div>
+        <div><b>13:00–17:00</b><span>ทำงานปกติ 4 ชม.</span></div>
+        <div><b>หลัง 17:00</b><span>คิดเป็น OT</span></div>
+      </div>
+      <p class="hint">ก่อน 08:00 ไม่นับเวลาเริ่มงาน • ข้อมูลเข้า/ออกไม่ครบจะแสดงเตือนและไม่นำไปคำนวณชั่วโมง</p>
+    </section>
+  </main>
+  <footer>Contractor Manager · เวอร์ชันทดลอง 1.1</footer>
+  <script src="app.js"></script>
+</body>
+</html>
